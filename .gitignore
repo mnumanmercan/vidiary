@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.local
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+uploads/
+
+# pnpm'in dosya sistemi sondalama geçici dosyaları (bazı mount'larda kalabilir)
+_tmp_*
