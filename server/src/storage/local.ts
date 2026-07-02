@@ -1,5 +1,5 @@
 import { createWriteStream } from 'node:fs';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { env } from '../config/env.js';
@@ -16,6 +16,10 @@ export class LocalDiskProvider implements StorageProvider {
     } else {
       await pipeline(data, createWriteStream(path));
     }
+  }
+
+  async read(key: string): Promise<Buffer> {
+    return readFile(localFilePath(key));
   }
 
   async getSignedUrl(key: string, expiresInSeconds: number): Promise<string> {

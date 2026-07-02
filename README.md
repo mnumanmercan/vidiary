@@ -65,6 +65,10 @@ curl http://localhost:3000/health
 
 > **Faz 2 notu:** Auth uçları MongoDB gerektirir (yerel `mongod` ya da Atlas — `.env`'deki `MONGO_URI`). Token karar gereği yalnızca bellekte tutulur; sayfa yenileyince yeniden giriş gerekir (refresh akışı ileride).
 
+> **Faz 3 notu:** Video baytları varsayılan olarak yerel diske (`UPLOAD_DIR`) yazılır ve imzalı `/files/...` URL'i ile servis edilir; üretimde `STORAGE_DRIVER=r2` ile Cloudflare R2'ye geçilir. Yükleme sırasında süre `ffprobe` ile doğrulanır (sistemde ffmpeg yoksa bu kontrol atlanır; istemci süresi zaten zod ile ≤180sn). Transcode + transkripsiyon Faz 4'te.
+
+> **Faz 4 notu:** Bu fazdan itibaren **ffmpeg gerekir** (transcode + ses ayıklama) — macOS'ta `brew install ffmpeg`. Transkript için `.env`'de `OPENAI_API_KEY` gerekir; yoksa video yine oynar, transcript "oluşturulamadı" olur. Akış: yükleme sonrası entry `videoStatus: processing → ready` (mp4 transcode), `transcriptStatus: pending → done`. Frontend bu durumları poll eder. Çökme sonrası takılı entry'ler açılışta + 5 dk'da bir kurtarma sweep'i ile yeniden işlenir.
+
 ## Yapı
 
 ```
@@ -81,9 +85,9 @@ curl http://localhost:3000/health
 - [x] **Faz 0** — Proje iskeleti (monorepo, shared şemalar, Fastify + /health, web boot)
 - [x] **Faz 1** — Kaydedici UX (MediaRecorder, 3dk, tek duraklatma, IndexedDB tampon, modern oynatıcı)
 - [x] **Faz 2** — Auth + veri katmanı (User/DiaryEntry modelleri, argon2, JWT Bearer, giriş/kayıt + guard)
-- [ ] Faz 3 — Yükleme + storage soyutlaması (R2)
-- [ ] Faz 4 — Video işleme + transkripsiyon (ffmpeg, Whisper/gpt-4o-mini-transcribe)
-- [ ] Faz 5 — Alışkanlık katmanı (streak, takvim)
+- [x] **Faz 3** — Yükleme + storage soyutlaması (StorageProvider local/R2, POST /entries multipart, one-per-day, imzalı video URL)
+- [x] **Faz 4** — Video işleme + transkripsiyon (mp4 transcode, ses ayıklama, gpt-4o-mini-transcribe, durum akışı + kurtarma sweep)
+- [x] **Faz 5** — Alışkanlık katmanı (/stats/streak, takvim/dashboard, entry detay + tarih bazlı gezinme)
 - [ ] Faz 6 — Browser extension (MV3 launcher)
 - [ ] Faz 7 — Deployment (Netlify + Lightsail + Atlas + R2)
 

@@ -9,6 +9,7 @@ import {
   MAX_DURATION_SEC,
 } from '@vidieary/shared';
 import { env } from '../config/env.js';
+import { enqueueProcessing } from '../jobs/processing.js';
 import { AppError } from '../lib/errors.js';
 import { entryRepo } from '../repositories/entryRepo.js';
 import { getStorage } from '../storage/index.js';
@@ -32,6 +33,7 @@ export interface EntryRecord {
 
 export interface EntryRepoPort {
   findByUserAndDate(userId: string, date: string): Promise<EntryRecord | null>;
+  findById(id: string): Promise<EntryRecord | null>;
   create(data: {
     userId: string;
     date: string;
@@ -39,14 +41,25 @@ export interface EntryRepoPort {
     pausedOnce: boolean;
   }): Promise<EntryRecord>;
   setStorageKey(id: string, storageKey: string, videoStatus: EntryRecord['videoStatus']): Promise<void>;
+  setVideoStatus(id: string, videoStatus: EntryRecord['videoStatus']): Promise<void>;
+  setTranscript(
+    id: string,
+    transcript: string,
+    language: string,
+    status: EntryRecord['transcriptStatus'],
+  ): Promise<void>;
+  setTranscriptStatus(id: string, status: EntryRecord['transcriptStatus']): Promise<void>;
   listByUser(userId: string): Promise<EntryRecord[]>;
+  listDatesByUser(userId: string): Promise<string[]>;
   findByIdForUser(id: string, userId: string): Promise<EntryRecord | null>;
+  findStuck(olderThan: Date): Promise<EntryRecord[]>;
 }
 
 export interface EntryServiceDeps {
   repo: EntryRepoPort;
   storage: StorageProvider;
   probeDurationSec: (filePath: string) => Promise<number | null>;
+  enqueueProcessing: (entryId: string) => void;
   fileUrlTtlSec: number;
 }
 
@@ -121,18 +134,20 @@ export function createEntryService(deps: EntryServiceDeps) {
           pausedOnce: meta.pausedOnce,
         });
       } catch (err) {
-        // Unique index ({userId,date}) yarış durumunda son savunma.
         if (isDuplicateKeyError(err)) {
           throw new AppError('ENTRY_EXISTS', 409, 'Bugünün günlüğünü zaten çektin.');
         }
         throw err;
       }
 
-      const key = `entries/${userId}/${record.id}${extFromMime(file.mimeType)}`;
-      await deps.storage.save(key, file.buffer, file.mimeType || 'application/octet-stream');
-      await deps.repo.setStorageKey(record.id, key, 'ready');
+      // Orijinali sakla (anında oynatma için), entry'yi 'processing' yap ve arka plan
+      // işlemesini (mp4 transcode + transkripsiyon) kuyruğa al.
+      const originalKey = `entries/${userId}/${record.id}.orig${extFromMime(file.mimeType)}`;
+      await deps.storage.save(originalKey, file.buffer, file.mimeType || 'application/octet-stream');
+      await deps.repo.setStorageKey(record.id, originalKey, 'processing');
+      deps.enqueueProcessing(record.id);
 
-      return toDto({ ...record, storageKey: key, videoStatus: 'ready' });
+      return toDto({ ...record, storageKey: originalKey, videoStatus: 'processing' });
     },
 
     async getToday(userId: string, date: string): Promise<DiaryEntry | null> {
@@ -154,9 +169,8 @@ export function createEntryService(deps: EntryServiceDeps) {
     async getVideoUrl(userId: string, id: string): Promise<{ url: string }> {
       const record = await deps.repo.findByIdForUser(id, userId);
       if (!record) throw new AppError('NOT_FOUND', 404, 'Günlük bulunamadı.');
-      if (!record.storageKey || record.videoStatus !== 'ready') {
-        throw new AppError('NOT_READY', 409, 'Video henüz hazır değil.');
-      }
+      // İşlenirken orijinal, hazır olunca mp4 servis edilir; her iki durumda storageKey doludur.
+      if (!record.storageKey) throw new AppError('NOT_READY', 409, 'Video henüz hazır değil.');
       const url = await deps.storage.getSignedUrl(record.storageKey, deps.fileUrlTtlSec);
       return { url };
     },
@@ -169,5 +183,6 @@ export const entryService: EntryService = createEntryService({
   repo: entryRepo,
   storage: getStorage(),
   probeDurationSec,
+  enqueueProcessing,
   fileUrlTtlSec: env.FILE_URL_TTL_SEC,
 });

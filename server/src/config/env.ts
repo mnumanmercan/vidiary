@@ -22,6 +22,8 @@ const EnvSchema = z.object({
   JWT_SECRET: z.string().min(1).default('dev-insecure-secret-change-me'),
   STORAGE_DRIVER: z.enum(['local', 'r2']).default('local'),
   TRANSCRIPTION_MODEL: z.string().default('gpt-4o-mini-transcribe'),
+  OPENAI_API_KEY: z.string().default(''),
+  OPENAI_BASE_URL: z.string().default('https://api.openai.com/v1'),
 
   // Yükleme + dosya servisi (Faz 3)
   UPLOAD_DIR: z.string().default('uploads'),

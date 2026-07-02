@@ -6,10 +6,14 @@ import Fastify, {
 } from 'fastify';
 import cors from '@fastify/cors';
 import fastifyJwt from '@fastify/jwt';
+import fastifyMultipart from '@fastify/multipart';
 import { env } from './config/env.js';
 import { AppError } from './lib/errors.js';
 import { authRoutes } from './routes/auth.js';
+import { entriesRoutes } from './routes/entries.js';
+import { filesRoutes } from './routes/files.js';
 import { healthRoutes } from './routes/health.js';
+import { statsRoutes } from './routes/stats.js';
 
 /** Fastify uygulamasını kurar (test edilebilirlik için listen'den ayrı). */
 export function buildApp(): FastifyInstance {
@@ -24,6 +28,9 @@ export function buildApp(): FastifyInstance {
   });
 
   app.register(fastifyJwt, { secret: env.JWT_SECRET });
+  app.register(fastifyMultipart, {
+    limits: { fileSize: 200 * 1024 * 1024, files: 1, fields: 10 },
+  });
 
   app.decorate(
     'authenticate',
@@ -54,6 +61,9 @@ export function buildApp(): FastifyInstance {
 
   app.register(healthRoutes);
   app.register(authRoutes);
+  app.register(entriesRoutes);
+  app.register(filesRoutes);
+  app.register(statsRoutes);
 
   return app;
 }

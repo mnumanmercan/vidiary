@@ -28,6 +28,11 @@ export const entryRepo: EntryRepoPort = {
     const doc = await DiaryEntryModel.findOne({ userId, date });
     return doc ? toRecord(doc) : null;
   },
+  async findById(id) {
+    if (!isValidObjectId(id)) return null;
+    const doc = await DiaryEntryModel.findById(id);
+    return doc ? toRecord(doc) : null;
+  },
   async create(data) {
     const doc = await DiaryEntryModel.create({
       userId: new Types.ObjectId(data.userId),
@@ -40,13 +45,36 @@ export const entryRepo: EntryRepoPort = {
   async setStorageKey(id, storageKey, videoStatus) {
     await DiaryEntryModel.updateOne({ _id: id }, { storageKey, videoStatus });
   },
+  async setVideoStatus(id, videoStatus) {
+    await DiaryEntryModel.updateOne({ _id: id }, { videoStatus });
+  },
+  async setTranscript(id, transcript, language, status) {
+    await DiaryEntryModel.updateOne(
+      { _id: id },
+      { transcript, language, transcriptStatus: status },
+    );
+  },
+  async setTranscriptStatus(id, status) {
+    await DiaryEntryModel.updateOne({ _id: id }, { transcriptStatus: status });
+  },
   async listByUser(userId) {
     const docs = await DiaryEntryModel.find({ userId }).sort({ date: -1 });
     return docs.map(toRecord);
+  },
+  async listDatesByUser(userId) {
+    const dates = await DiaryEntryModel.find({ userId }).distinct('date');
+    return dates as string[];
   },
   async findByIdForUser(id, userId) {
     if (!isValidObjectId(id)) return null;
     const doc = await DiaryEntryModel.findOne({ _id: id, userId });
     return doc ? toRecord(doc) : null;
+  },
+  async findStuck(olderThan) {
+    const docs = await DiaryEntryModel.find({
+      $or: [{ videoStatus: 'processing' }, { transcriptStatus: 'pending' }],
+      updatedAt: { $lt: olderThan },
+    }).limit(20);
+    return docs.map(toRecord);
   },
 };

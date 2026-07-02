@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue';
 
-const props = withDefaults(defineProps<{ src: string; autoplay?: boolean }>(), {
-  autoplay: false,
-});
+const props = withDefaults(
+  defineProps<{ src: string; autoplay?: boolean; downloadName?: string }>(),
+  {
+    autoplay: false,
+    downloadName: '',
+  },
+);
 
 const root = ref<HTMLElement | null>(null);
 const video = ref<HTMLVideoElement | null>(null);
@@ -22,6 +26,7 @@ const showSpeedMenu = ref(false);
 const isScrubbing = ref(false);
 const scrubPct = ref(0);
 const hoverPct = ref<number | null>(null);
+const isDownloading = ref(false);
 
 const SPEEDS = [0.5, 1, 1.5, 2] as const;
 let hideTimer: number | null = null;
@@ -179,6 +184,40 @@ function onFullscreenChange(): void {
 }
 document.addEventListener('fullscreenchange', onFullscreenChange);
 
+function extFor(type: string, url: string): string {
+  if (type.includes('mp4') || /\.mp4(\?|$)/.test(url)) return 'mp4';
+  if (type.includes('webm') || /\.webm(\?|$)/.test(url)) return 'webm';
+  return 'mp4';
+}
+
+/**
+ * Videoyu indirir. src blob/aynı-origin ise fetch ile indirilip düzgün dosya adı
+ * verilir; cross-origin fetch (örn. R2) CORS'a takılırsa yeni sekmede açılır.
+ */
+async function download(): Promise<void> {
+  if (isDownloading.value) return;
+  isDownloading.value = true;
+  const src = props.src;
+  try {
+    const res = await fetch(src);
+    if (!res.ok) throw new Error(String(res.status));
+    const blob = await res.blob();
+    const base = (props.downloadName || 'vidieary-video').replace(/\.(mp4|webm)$/i, '');
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objUrl;
+    a.download = `${base}.${extFor(blob.type, src)}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(objUrl);
+  } catch {
+    window.open(src, '_blank', 'noopener');
+  } finally {
+    isDownloading.value = false;
+  }
+}
+
 onBeforeUnmount(() => {
   if (hideTimer !== null) window.clearTimeout(hideTimer);
   window.removeEventListener('pointermove', onScrubMove);
@@ -308,6 +347,23 @@ onBeforeUnmount(() => {
               </button>
             </div>
           </div>
+
+          <!-- İndir -->
+          <button
+            type="button"
+            class="transition hover:text-rose-300 disabled:opacity-50"
+            aria-label="Videoyu indir"
+            :disabled="isDownloading"
+            @click="download"
+          >
+            <svg v-if="!isDownloading" viewBox="0 0 24 24" class="h-6 w-6 fill-current">
+              <path d="M12 3v10.17l3.59-3.58L17 11l-5 5-5-5 1.41-1.41L12 13.17V3zM5 19h14v2H5z" />
+            </svg>
+            <svg v-else viewBox="0 0 24 24" class="h-6 w-6 animate-spin fill-none">
+              <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" stroke-opacity=".3" />
+              <path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+          </button>
 
           <!-- Tam ekran -->
           <button type="button" class="transition hover:text-rose-300" :aria-label="isFullscreen ? 'Tam ekrandan çık' : 'Tam ekran'" @click="toggleFullscreen">
